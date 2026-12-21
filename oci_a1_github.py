@@ -75,6 +75,7 @@ def live_instances():
 if live_instances():
     log(f"'{DISPLAY_NAME}' already exists. Nothing to do. You can disable this workflow.")
     summary(f"✅ `{DISPLAY_NAME}` already exists - nothing to do.")
+    set_output("stop", "true")
     sys.exit(0)
 
 
@@ -161,6 +162,7 @@ while time.time() < deadline:
                 summary(f"🎉 **SUCCESS** - `{DISPLAY_NAME}` created in {ad} "
                         f"({OCPUS} OCPU / {MEMORY_GB} GB). Public IP: `{ip}`")
                 set_output("created", "true")
+                set_output("stop", "true")
                 set_output("ip", ip)
                 sys.exit(0)
             except oci.exceptions.ServiceError as e:

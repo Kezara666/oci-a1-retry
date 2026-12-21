@@ -40,6 +40,14 @@ jobs:
           RUN_MINUTES: "28"
         run: python oci_a1_github.py
 
+      # GitHub's cron is slow/unreliable on new repos, so chain the next run ourselves
+      # (only when this run finished cleanly and no VM exists yet).
+      - name: Start the next run
+        if: steps.oci.outcome == 'success' && steps.oci.outputs.stop != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run oci-a1-retry.yml --repo "$GITHUB_REPOSITORY"
+
       - name: Notify me and stop retrying
         if: steps.oci.outputs.created == 'true'
         env:
