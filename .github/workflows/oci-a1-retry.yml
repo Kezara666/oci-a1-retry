@@ -9,6 +9,11 @@ concurrency:
   group: oci-a1-retry           # never run two at the same time
   cancel-in-progress: false
 
+permissions:
+  contents: read
+  issues: write                 # to open the "VM created" issue (GitHub then emails you)
+  actions: write                # to disable this workflow after success
+
 jobs:
   retry:
     runs-on: ubuntu-latest
@@ -24,6 +29,7 @@ jobs:
         run: pip install --quiet oci
 
       - name: Try to create the A1.Flex instance
+        id: oci
         env:
           OCI_USER_OCID: ${{ secrets.OCI_USER_OCID }}
           OCI_TENANCY_OCID: ${{ secrets.OCI_TENANCY_OCID }}
@@ -33,3 +39,14 @@ jobs:
           SSH_PUBLIC_KEY: ${{ secrets.SSH_PUBLIC_KEY }}
           RUN_MINUTES: "28"
         run: python oci_a1_github.py
+
+      - name: Notify me and stop retrying
+        if: steps.oci.outputs.created == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VM_IP: ${{ steps.oci.outputs.ip }}
+        run: |
+          gh issue create --repo "$GITHUB_REPOSITORY" \
+            --title "🎉 Oracle A1 VM created" \
+            --body "@${GITHUB_REPOSITORY_OWNER} your free VM is ready. Public IP: ${VM_IP}. Connect with: ssh -i <your ssh-key file> ubuntu@${VM_IP}. This workflow has been disabled."
+          gh workflow disable oci-a1-retry.yml --repo "$GITHUB_REPOSITORY"

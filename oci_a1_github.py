@@ -36,6 +36,13 @@ def summary(msg):
             f.write(msg + "\n")
 
 
+def set_output(key, value):
+    path = os.environ.get("GITHUB_OUTPUT")
+    if path:
+        with open(path, "a", encoding="utf-8") as f:
+            f.write(f"{key}={value}\n")
+
+
 # ---------- credentials from GitHub Secrets ----------
 need = ["OCI_USER_OCID", "OCI_TENANCY_OCID", "OCI_FINGERPRINT",
         "OCI_REGION", "OCI_PRIVATE_KEY", "SSH_PUBLIC_KEY"]
@@ -142,8 +149,19 @@ while time.time() < deadline:
             try:
                 r = compute.launch_instance(make_details(ad)).data
                 log(f"🎉 SUCCESS on attempt {attempt} in {ad}! OCID: {r.id}")
+                ip = "check Oracle Console"
+                try:
+                    oci.wait_until(compute, compute.get_instance(r.id), "lifecycle_state",
+                                   "RUNNING", max_wait_seconds=300)
+                    att = compute.list_vnic_attachments(compartment_id, instance_id=r.id).data[0]
+                    ip = network.get_vnic(att.vnic_id).data.public_ip or ip
+                except Exception as e:      # the VM exists; never fail because of this
+                    log(f"Could not read the public IP yet: {e}")
+                log(f"Public IP: {ip}")
                 summary(f"🎉 **SUCCESS** - `{DISPLAY_NAME}` created in {ad} "
-                        f"({OCPUS} OCPU / {MEMORY_GB} GB).")
+                        f"({OCPUS} OCPU / {MEMORY_GB} GB). Public IP: `{ip}`")
+                set_output("created", "true")
+                set_output("ip", ip)
                 sys.exit(0)
             except oci.exceptions.ServiceError as e:
                 text = (e.message or "").lower()
